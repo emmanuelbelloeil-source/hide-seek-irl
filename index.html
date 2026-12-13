@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>HIDE &amp; SEEK IRL</title>
+
+  <!-- PWA & iOS Safari -->
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#0b0f14" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Hide & Seek" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+
+  <!-- Leaflet (OpenStreetMap gratuit) -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Barre de statut globale -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="radar-dot"></span>
+        <span>HIDE &amp; SEEK IRL</span>
+      </div>
+      <div class="status-pills">
+        <span id="pillConn" class="pill pill-ok">En ligne</span>
+        <span id="pillGps" class="pill pill-muted">GPS : ?</span>
+        <span id="pillCam" class="pill pill-muted hidden">Cam : ?</span>
+      </div>
+    </header>
+
+    <!-- Bandeau d'alerte global / configuration manquante -->
+    <div id="globalAlert" class="banner banner-warn hidden"></div>
+
+    <!-- ÉCRAN 1 : ACCUEIL -->
+    <main id="viewHome" class="view">
+      <section class="hero-card">
+        <p class="eyebrow">CACHE-CACHE GRANDEUR NATURE</p>
+        <h1>Traquez vos amis avec des indices photo &amp; GPS.</h1>
+        <p class="muted">
+          Partie privée entre amis. Aucun compte requis. Un indice photo + position toutes les 4 minutes pour les fuyants.
+        </p>
+
+        <div id="resumeBox" class="resume-box hidden">
+          <p class="small">Partie précédente détectée sur cet appareil :</p>
+          <button id="btnResumeGame" class="btn btn-secondary btn-full">
+            Reprendre la partie en cours
+          </button>
+        </div>
+
+        <div class="stack-lg">
+          <button id="btnGoCreate" class="btn btn-primary btn-xl">CRÉER UNE PARTIE</button>
+          <button id="btnGoJoin" class="btn btn-secondary btn-xl">REJOINDRE UNE PARTIE</button>
+        </div>
+      </section>
+
+      <section class="card info-card">
+        <h2>Important sur téléphone (surtout iPhone)</h2>
+        <p class="small muted">
+          Un site web ne peut pas exécuter de minuteur ni envoyer d'indice en arrière-plan lorsque Safari est fermé ou le téléphone verrouillé. Gardez le site ouvert pendant la partie.
+        </p>
+      </section>
+    </main>
+
+    <!-- ÉCRAN 2 : CRÉER UNE PARTIE -->
+    <main id="viewCreate" class="view hidden">
+      <div class="view-head">
+        <button class="btn-back" data-back="home">← Retour</button>
+        <h2>Créer une partie</h2>
+      </div>
+      <form id="formCreate" class="card stack-md">
+        <label class="field">
+          <span>Votre pseudo</span>
+          <input id="createPseudo" type="text" maxlength="24" required placeholder="Ex : Alex" autocomplete="nickname" />
+        </label>
+        <label class="field">
+          <span>Nom de la partie</span>
+          <input id="createName" type="text" maxlength="40" value="Cache-Cache entre amis" required />
+        </label>
+        <label class="field">
+          <span>Durée de la partie</span>
+          <select id="createDuration">
+            <option value="15">15 minutes</option>
+            <option value="30" selected>30 minutes</option>
+            <option value="45">45 minutes</option>
+            <option value="60">60 minutes (1 heure)</option>
+            <option value="90">90 minutes (1 h 30)</option>
+            <option value="120">120 minutes (2 heures)</option>
+          </select>
+        </label>
+        <button id="btnCreateSubmit" type="submit" class="btn btn-primary btn-xl">
+          LANCER LE SALON
+        </button>
+      </form>
+    </main>
+
+    <!-- ÉCRAN 3 : REJOINDRE UNE PARTIE -->
+    <main id="viewJoin" class="view hidden">
+      <div class="view-head">
+        <button class="btn-back" data-back="home">← Retour</button>
+        <h2>Rejoindre une partie</h2>
+      </div>
+      <form id="formJoin" class="card stack-md">
+        <label class="field">
+          <span>Code privé de la partie</span>
+          <input
+            id="joinCode"
+            type="text"
+            maxlength="10"
+            required
+            placeholder="Ex : K7M9P2QR"
+            autocapitalize="characters"
+            autocomplete="off"
+          />
+        </label>
+        <label class="field">
+          <span>Votre pseudo</span>
+          <input id="joinPseudo" type="text" maxlength="24" required placeholder="Ex : Sam" autocomplete="nickname" />
+        </label>
+        <button id="btnJoinSubmit" type="submit" class="btn btn-primary btn-xl">
+          REJOINDRE LA PARTIE
+        </button>
+      </form>
+    </main>
+
+    <!-- ÉCRAN 4 : SALON D'ATTENTE (LOBBY) -->
+    <main id="viewLobby" class="view hidden">
+      <div class="card stack-sm">
+        <div class="row-between">
+          <div>
+            <p class="eyebrow">SALON PRIVÉ</p>
+            <h2 id="lobbyGameName">Partie</h2>
+          </div>
+          <span id="lobbyDurationBadge" class="badge">30 min</span>
+        </div>
+
+        <div class="code-box">
+          <span class="small muted">Code à partager :</span>
+          <strong id="lobbyCode" class="game-code">--------</strong>
+          <div class="row-gap">
+            <button id="btnCopyCode" class="btn btn-secondary btn-sm">Copier</button>
+            <button id="btnShareCode" class="btn btn-secondary btn-sm">Partager</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card stack-sm">
+        <div class="row-between">
+          <h3>Joueurs (<span id="lobbyPlayerCount">0</span>)</h3>
+          <span class="small muted">Sync temps réel</span>
+        </div>
+        <ul id="lobbyPlayersList" class="player-list"></ul>
+      </div>
+
+      <div id="lobbyOrganizerPanel" class="stack-sm hidden">
+        <button id="btnStartGame" class="btn btn-primary btn-xl">DÉMARRER LA PARTIE</button>
+        <p id="lobbyStartHint" class="small muted center"></p>
+      </div>
+      <div id="lobbyWaitPanel" class="card center muted hidden">
+        En attente que l'organisateur attribue les rôles et démarre la partie…
+      </div>
+
+      <button id="btnLeaveLobby" class="btn btn-ghost btn-sm">Quitter cet écran</button>
+    </main>
+
+    <!-- ÉCRAN 5 : JEU ACTIF -->
+    <main id="viewGame" class="view hidden">
+      <!-- En-tête de partie -->
+      <section class="game-header card">
+        <div class="row-between">
+          <div>
+            <div id="gameTitleHeader" class="game-title-sm">Partie</div>
+            <div class="row-gap-xs">
+              <strong id="playerPseudoHeader">-</strong>
+              <span id="playerRoleBadge" class="role-badge">-</span>
+            </div>
+          </div>
+          <div class="timer-box">
+            <span class="small muted">Fin dans</span>
+            <strong id="gameRemainingTimer">--:--</strong>
+          </div>
+        </div>
+      </section>
+
+      <!-- Avertissement iPhone visible pendant la partie -->
+      <div class="banner banner-ios">
+        📱 Gardez le site ouvert à l’écran : sur iPhone/Safari, le minuteur et l’envoi s’arrêtent si le téléphone est verrouillé ou l’app fermée.
+      </div>
+
+      <!-- Navigation interne du jeu -->
+      <nav class="tabs" id="gameTabs">
+        <button id="tabMain" class="tab active" data-tab="main">Écran de jeu</button>
+        <button id="tabClues" class="tab" data-tab="clues">INDICES (<span id="cluesCountBadge">0</span>)</button>
+        <button id="tabManage" class="tab hidden" data-tab="manage">Gestion</button>
+      </nav>
+
+      <!-- ONGLET PRINCIPAL : FUYANT -->
+      <section id="panelHider" class="stack-md hidden">
+        <div id="hiderFoundBanner" class="banner banner-danger hidden">
+          Vous avez été déclaré(e) TROUVÉ(E) par l'organisateur.
+        </div>
+
+        <div id="hiderCountdownCard" class="card countdown-card">
+          <p class="eyebrow" id="hiderCountdownLabel">PROCHAIN INDICE DANS</p>
+          <div id="hiderCountdown" class="big-countdown">04:00</div>
+          <p id="hiderLastSentText" class="small muted">Aucun indice encore envoyé.</p>
+        </div>
+
+        <div id="hiderCaptureCard" class="card stack-md">
+          <p class="small muted">
+            Toutes les 4 minutes : prenez une photo récente de votre environnement puis envoyez-la avec votre position GPS actuelle.
+          </p>
+
+          <!-- Viseur caméra en direct -->
+          <div id="cameraStreamBox" class="camera-box hidden">
+            <video id="cameraVideo" autoplay playsinline muted></video>
+            <div class="row-gap">
+              <button id="btnSnapPhoto" type="button" class="btn btn-primary btn-full">CAPTURER</button>
+              <button id="btnCancelCamera" type="button" class="btn btn-secondary">Fermer</button>
+            </div>
+          </div>
+
+          <!-- Aperçu de la photo prise -->
+          <div id="photoPreviewBox" class="preview-box hidden">
+            <img id="photoPreviewImg" alt="Aperçu de votre photo d'indice" />
+            <button id="btnRetakePhoto" type="button" class="btn btn-secondary btn-full">
+              RECOMMENCER LA PHOTO
+            </button>
+          </div>
+
+          <!-- Input fallback si getUserMedia indisponible -->
+          <input id="fallbackFileInput" type="file" accept="image/*" capture="environment" class="hidden" />
+          <p id="cameraFallbackNotice" class="small banner-warn banner hidden"></p>
+
+          <button id="btnTakePhoto" type="button" class="btn btn-secondary btn-xl">
+            📷 PRENDRE UNE PHOTO
+          </button>
+
+          <button id="btnSendClue" type="button" class="btn btn-primary btn-xl" disabled>
+            📍 ENVOYER MON INDICE
+          </button>
+
+          <div id="hiderSendFeedback" class="banner hidden"></div>
+        </div>
+      </section>
+
+      <!-- ONGLET PRINCIPAL : CHERCHEUR (CARTE) -->
+      <section id="panelSeeker" class="stack-sm hidden">
+        <div class="seeker-toolbar">
+          <div id="hiderChips" class="chips-row"></div>
+          <button id="btnRefreshMyGps" type="button" class="btn btn-secondary btn-sm">
+            📍 Ma position
+          </button>
+        </div>
+
+        <div id="mapContainer" class="map-wrap">
+          <div id="map"></div>
+        </div>
+
+        <div id="selectedHiderBar" class="card selected-hider hidden"></div>
+      </section>
+
+      <!-- ONGLET : HISTORIQUE DES INDICES -->
+      <section id="panelClues" class="stack-md hidden">
+        <div class="row-between">
+          <h2>INDICES</h2>
+          <select id="cluesFilterSelect" class="select-compact">
+            <option value="ALL">Tous les fuyants</option>
+          </select>
+        </div>
+        <div id="cluesList" class="stack-md"></div>
+      </section>
+
+      <!-- ONGLET : GESTION ORGANISATEUR -->
+      <section id="panelManage" class="stack-md hidden">
+        <div class="card stack-sm">
+          <h3>Déclarer un fuyant trouvé</h3>
+          <p class="small muted">Si tous les fuyants sont trouvés, la partie se termine automatiquement.</p>
+          <ul id="manageHidersList" class="player-list"></ul>
+        </div>
+        <button id="btnStopGame" type="button" class="btn btn-danger btn-xl">
+          TERMINER LA PARTIE MAINTENANT
+        </button>
+      </section>
+    </main>
+
+    <!-- ÉCRAN 6 : FIN DE PARTIE -->
+    <main id="viewEnded" class="view hidden">
+      <section class="card result-card stack-md">
+        <p class="eyebrow">PARTIE TERMINÉE</p>
+        <h1 id="endWinnerTitle">Résultat</h1>
+        <p id="endReasonText" class="muted"></p>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="small muted">Durée</span>
+            <strong id="endDurationText">-</strong>
+          </div>
+          <div class="stat-box">
+            <span class="small muted">Indices envoyés</span>
+            <strong id="endCluesText">0</strong>
+          </div>
+        </div>
+
+        <div>
+          <h3>Joueurs &amp; Fuyants trouvés</h3>
+          <ul id="endPlayersList" class="player-list"></ul>
+        </div>
+
+        <div class="stack-sm">
+          <button id="btnViewFinalClues" type="button" class="btn btn-secondary btn-full">
+            Consulter l'historique des indices
+          </button>
+          <button id="btnDeleteGame" type="button" class="btn btn-danger btn-full hidden">
+            Supprimer la partie et toutes les photos
+          </button>
+          <button id="btnBackHomeFromEnd" type="button" class="btn btn-primary btn-full">
+            Retour à l'accueil
+          </button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modale photo plein écran -->
+  <div id="photoModal" class="modal hidden">
+    <button id="btnCloseModal" class="modal-close" aria-label="Fermer">✕</button>
+    <img id="modalImg" alt="Photo d'indice agrandie" />
+    <p id="modalCaption" class="modal-caption"></p>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
